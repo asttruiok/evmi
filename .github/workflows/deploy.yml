@@ -17,12 +17,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,7 +31,6 @@ jobs:
           mkdir _site
           unzip -q site.zip -d _site
           if [ -f CNAME ]; then cp CNAME _site/; fi
-          touch _site/.nojekyll
       - name: Restore agent cards
         uses: actions/cache/restore@v4
         with:
@@ -42,13 +38,14 @@ jobs:
           key: agents-${{ github.run_id }}
           restore-keys: agents-
       - name: Build agent cards
+        continue-on-error: true
         run: |
           cd _site/_tools
           npm init -y > /dev/null
           npm install --silent ethers@6.13.4
           node agents.mjs "$GITHUB_WORKSPACE/_site" "$GITHUB_WORKSPACE/agents-cache"
-          cd "$GITHUB_WORKSPACE"
-          rm -rf _site/_tools
+      - name: Clean up
+        run: rm -rf _site/_tools
       - name: Save agent cards
         if: always()
         uses: actions/cache/save@v4
@@ -56,8 +53,16 @@ jobs:
           path: agents-cache
           key: agents-${{ github.run_id }}
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
